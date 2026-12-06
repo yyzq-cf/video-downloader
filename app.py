@@ -969,16 +969,68 @@ def auth_check():
     return jsonify({'logged_in': False}), 401
 
 
+def _norm_version(v):
+    """规范化版本号: 2026.12.06 / 2026.12.6 归一为可比较的元组, 去掉前导零"""
+    if not v:
+        return ()
+    parts = []
+    for seg in str(v).split('.'):
+        try:
+            parts.append(int(seg))
+        except ValueError:
+            parts.append(seg)
+    return tuple(parts)
+
+
 @app.route('/api/ytdlp/version')
 def ytdlp_version_api():
     """当前 yt-dlp 版本 + 官方最新版本 (PyPI)"""
     latest, error = get_ytdlp_latest_version()
+    outdated = bool(latest and _norm_version(latest) > _norm_version(YTDLP_VERSION))
     return jsonify({
         'current': YTDLP_VERSION,
         'latest': latest,
-        'outdated': bool(latest and latest != YTDLP_VERSION),
+        'outdated': outdated,
         'error': error,
     })
+
+
+# 在线升级 yt-dlp: 加锁避免并发升级
+_ytdlp_update_lock = threading.Lock()
+
+
+@app.route('/api/ytdlp/update', methods=['POST'])
+@login_required
+def ytdlp_update_api():
+    """在线升级 yt-dlp 到 PyPI 最新版(在容器内执行 pip -U)。
+    注意: 升级只作用于当前容器运行层; 容器重建/换镜像会回到镜像自带版本。"""
+    global YTDLP_VERSION
+    if not _ytdlp_update_lock.acquire(blocking=False):
+        return jsonify({'error': '已有升级任务在进行中, 请稍候'}), 429
+    try:
+        import sys
+        proc = subprocess.run(
+            [sys.executable, '-m', 'pip', 'install', '-U', 'yt-dlp',
+             '-i', 'https://mirrors.aliyun.com/pypi/simple/'],
+            capture_output=True, text=True, timeout=180)
+        if proc.returncode != 0:
+            tail = (proc.stderr or proc.stdout or '')[-800:]
+            return jsonify({'error': '升级失败', 'output': tail}), 500
+        # 重新读取已安装版本
+        try:
+            from importlib.metadata import version as _pv
+            YTDLP_VERSION = _pv('yt-dlp')
+        except Exception:
+            pass
+        # 清最新版缓存, 强制下次刷新
+        _ytdlp_latest_cache.update(ts=0.0, version=None, error=None)
+        return jsonify({'ok': True, 'current': YTDLP_VERSION})
+    except subprocess.TimeoutExpired:
+        return jsonify({'error': '升级超时(网络可能较慢), 请重试'}), 504
+    except Exception as e:
+        return jsonify({'error': f'升级异常: {e}'}), 500
+    finally:
+        _ytdlp_update_lock.release()
 
 
 @app.route('/api/change-password', methods=['POST'])

@@ -787,6 +787,34 @@ async function checkAuth() {
     showLogin();
 }
 
+// === yt-dlp 在线升级 ===
+async function upgradeYtdlp(targetVersion) {
+    const badge = document.getElementById('ytdlpVersionBadge');
+    if (!confirm(`确定在线升级 yt-dlp 到 ${targetVersion} 吗？\n\n升级过程中请勿关闭页面，约需 10-60 秒。`)) return;
+    const oldText = badge ? badge.textContent : '';
+    if (badge) {
+        badge.textContent = '🎬 yt-dlp 升级中…';
+        badge.classList.remove('nav-ytdlp-update');
+        badge.style.cursor = 'default';
+        badge.onclick = null;
+    }
+    showToast('正在升级 yt-dlp，请稍候…', 'info', 60000);
+    try {
+        const resp = await fetch('/api/ytdlp/update', { method: 'POST' });
+        const data = await resp.json();
+        if (resp.ok && data.ok) {
+            showToast(`✅ yt-dlp 已升级到 ${data.current}，新的下载即生效（无需重启）`, 'success', 6000);
+        } else {
+            showToast(`升级失败: ${data.error || '未知错误'}`, 'error', 8000);
+        }
+    } catch (e) {
+        showToast('升级请求失败: ' + e.message, 'error', 6000);
+    } finally {
+        // 重新检查版本, 刷新徽章状态
+        setTimeout(() => { if (badge) badge.textContent = oldText; checkYtdlpVersion(); }, 800);
+    }
+}
+
 // === yt-dlp 版本检查 (官方最新版) ===
 async function checkYtdlpVersion() {
     const badge = document.getElementById('ytdlpVersionBadge');
@@ -794,13 +822,14 @@ async function checkYtdlpVersion() {
     try {
         const resp = await fetch('/api/ytdlp/version');
         const data = await resp.json();
-        if (data.latest && data.latest !== data.current) {
+        if (data.outdated) {
             // 有新版: 橙色高亮提示, 同时显示两个版本方便对比
             badge.textContent = `🎬 yt-dlp ${data.current} → ${data.latest} ⬆️`;
             badge.classList.remove('nav-ytdlp');
             badge.classList.add('nav-ytdlp-update');
-            badge.title = `当前 ${data.current}，官方最新 ${data.latest}（点击升级提示）`;
-            badge.onclick = () => showToast(`检测到新版 yt-dlp ${data.latest}（当前 ${data.current}）\n升级: docker pull + 重建容器`, 'info', 6000);
+            badge.title = `当前 ${data.current}，官方最新 ${data.latest}（点击在线升级）`;
+            badge.style.cursor = 'pointer';
+            badge.onclick = () => upgradeYtdlp(data.latest);
         } else if (data.latest) {
             // 已是最新: 同时显示两个版本, 方便对比确认
             badge.textContent = `🎬 yt-dlp ${data.current} / 最新 ${data.latest}`;
