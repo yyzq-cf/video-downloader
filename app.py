@@ -1425,6 +1425,21 @@ def download_file(filename):
     return send_file(str(filepath), as_attachment=True, download_name=filename)
 
 
+ASSETS_DIR = BASE_DIR / "assets"
+
+
+@app.route('/assets/<path:filename>')
+def serve_asset(filename):
+    """提供静态资源(logo/图标等), 带缓存头"""
+    filepath = (ASSETS_DIR / filename).resolve()
+    # 防止路径穿越
+    if not str(filepath).startswith(str(ASSETS_DIR.resolve())) or not filepath.exists():
+        return jsonify({'error': 'not found'}), 404
+    resp = send_file(str(filepath))
+    resp.headers['Cache-Control'] = 'public, max-age=86400'
+    return resp
+
+
 @app.route('/api/file/<path:filename>/stream')
 @login_required
 def stream_file(filename):
