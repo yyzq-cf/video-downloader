@@ -19,12 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh -s -- \
     && deno --version
 
-# Install Python dependencies
-RUN pip install --no-cache-dir \
-    flask \
-    gunicorn \
-    yt-dlp \
-    curl_cffi
+# Install Python dependencies (shell 形式单行, 尾部注释不会破坏续行)
+RUN pip install --no-cache-dir flask gunicorn yt-dlp==2026.12.12 curl_cffi  # yt-dlp 固定版本, 便于追溯引擎升级
 
 # App directory
 WORKDIR /app
