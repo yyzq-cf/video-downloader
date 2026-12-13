@@ -19,8 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh -s -- \
     && deno --version
 
-# Install Python dependencies (shell 形式单行, 尾部注释不会破坏续行)
-RUN pip install --no-cache-dir flask gunicorn yt-dlp==2026.12.12 curl_cffi  # yt-dlp 固定版本, 便于追溯引擎升级
+# Install Python dependencies (yt-dlp 不锁版本, 每次构建取最新)
+# CI 传入变化的 YTDLP_CACHEBUST 打破层缓存, 否则 --cache-from 会复用旧 pip 层导致永远拿不到新版本
+ARG YTDLP_CACHEBUST=local
+RUN pip install --no-cache-dir --upgrade flask gunicorn yt-dlp curl_cffi  # 浮动版本, 每次 CI 重建都拉最新
 
 # App directory
 WORKDIR /app

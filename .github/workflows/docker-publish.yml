@@ -73,6 +73,7 @@ jobs:
             ${{ env.IMAGE_NAME }}:latest
           build-args: |
             APP_VERSION=${{ steps.version.outputs.version }}
+            YTDLP_CACHEBUST=${{ github.run_id }}
           labels: |
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
             org.opencontainers.image.source=https://github.com/yyzq-cf/video-downloader
